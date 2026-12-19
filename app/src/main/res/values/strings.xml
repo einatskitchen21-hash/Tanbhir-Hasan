@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AudioVerse AI</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="cd_studio_logo">AudioVerse AI studio emblem</string>
+    <string name="cd_hero_banner">AudioVerse AI broadcast studio banner</string>
+    <string name="cd_podcast_banner">Podcast recording studio</string>
+    <string name="cd_drama_banner">Audio drama soundstage</string>
+    <string name="cd_play_pause">Play or pause audio</string>
+    <string name="cd_stop_audio">Stop audio playback</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_delete">Delete item</string>
+    <string name="cd_regenerate">Regenerate segment audio</string>
+    <string name="cd_change_voice">Change character voice</string>
+    <string name="cd_preview_voice">Preview voice sample</string>
+    <string name="cd_pick_document">Import TXT, PDF, or DOCX document</string>
+    <string name="cd_sign_out">Sign out</string>
+    <string name="cd_add_entry">Add dictionary entry</string>
+    <string name="cd_share_export">Share exported audio</string>
+    <string name="cd_cancel_job">Cancel active job</string>
+</resources>

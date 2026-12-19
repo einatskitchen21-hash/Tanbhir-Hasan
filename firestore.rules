@@ -1,0 +1,572 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'einatskitchen21@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidLang(lang) {
+      return lang in ['BN', 'EN', 'BILINGUAL'];
+    }
+
+    function isValidJobStatus(st) {
+      return st in [
+        'QUEUED', 'ANALYZING', 'SCRIPT_READY', 'VOICE_ASSIGNMENT',
+        'GENERATING_AUDIO', 'MIXING', 'MASTERING', 'COMPLETED', 'FAILED', 'CANCELLED'
+      ];
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isOptNumberRange(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptIntRange(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isOptString(data, 'photoUrl', 500) &&
+        data.plan in ['FREE', 'PREMIUM', 'ADMIN'] &&
+        data.credits is int && data.credits >= 0 && data.credits <= 1000000 &&
+        data.totalCreditsUsed is int && data.totalCreditsUsed >= 0 && data.totalCreditsUsed <= 10000000 &&
+        data.preferredUiLang in ['EN', 'BN'] &&
+        isValidLang(data.preferredAudioLang) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppConfig(data) {
+      return data.primaryAnalysisModel is string && data.primaryAnalysisModel.size() <= 100 &&
+        data.fallbackAnalysisModel is string && data.fallbackAnalysisModel.size() <= 100 &&
+        data.primaryTtsModel is string && data.primaryTtsModel.size() <= 100 &&
+        data.secondaryTtsModel is string && data.secondaryTtsModel.size() <= 100 &&
+        data.analysisCostCredits is int && data.analysisCostCredits >= 0 && data.analysisCostCredits <= 1000 &&
+        data.ttsCostPer100Chars is int && data.ttsCostPer100Chars >= 0 && data.ttsCostPer100Chars <= 1000 &&
+        data.freeStarterCredits is int && data.freeStarterCredits >= 0 && data.freeStarterCredits <= 100000 &&
+        data.premiumMonthlyCredits is int && data.premiumMonthlyCredits >= 0 && data.premiumMonthlyCredits <= 1000000 &&
+        data.defaultCloudRegion is string && data.defaultCloudRegion.size() <= 64 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProjectCore(d) {
+      return d.userId is string && d.userId.size() <= 128 &&
+        d.title is string && d.title.size() >= 1 && d.title.size() <= 160 &&
+        d.mode in ['PODCAST', 'DRAMA', 'STORY', 'SCRIPT'] &&
+        d.language in ['BN', 'EN', 'BILINGUAL'] &&
+        d.productionMode in ['VOICE_ONLY', 'CINEMATIC'] &&
+        d.sourceType in ['TEXT', 'PDF', 'TXT', 'DOCX'] &&
+        d.sourceText is string && d.sourceText.size() <= 120000 &&
+        (d.status == 'DRAFT' || isValidJobStatus(d.status)) &&
+        d.voiceVolume is number && d.voiceVolume >= 0.0 && d.voiceVolume <= 2.0 &&
+        d.musicVolume is number && d.musicVolume >= 0.0 && d.musicVolume <= 2.0 &&
+        d.duckingEnabled is bool &&
+        d.masterSampleRate in [24000, 48000] &&
+        d.exportFormat in ['WAV', 'M4A', 'MP3'] &&
+        d.sceneCount is int && d.sceneCount >= 0 &&
+        d.characterCount is int && d.characterCount >= 0 &&
+        d.segmentCount is int && d.segmentCount >= 0 &&
+        d.totalDurationMs is int && d.totalDurationMs >= 0 &&
+        d.createdAt is timestamp && d.updatedAt is timestamp;
+    }
+
+    function isValidProjectAudioMixOnly(d) {
+      return (!('description' in d) || (d.description is string && d.description.size() <= 1000)) &&
+        (!('selectedMusicTrackId' in d) || (d.selectedMusicTrackId is string && d.selectedMusicTrackId.size() <= 128)) &&
+        (!('activeJobId' in d) || (d.activeJobId is string && d.activeJobId.size() <= 128)) &&
+        (!('lastExportPath' in d) || (d.lastExportPath is string && d.lastExportPath.size() <= 500)) &&
+        (!('lastVoiceStemPath' in d) || (d.lastVoiceStemPath is string && d.lastVoiceStemPath.size() <= 500)) &&
+        (!('lastMusicStemPath' in d) || (d.lastMusicStemPath is string && d.lastMusicStemPath.size() <= 500)) &&
+        (!('lastSfxStemPath' in d) || (d.lastSfxStemPath is string && d.lastSfxStemPath.size() <= 500)) &&
+        (!('sfxVolume' in d) || (d.sfxVolume is number && d.sfxVolume >= 0.0 && d.sfxVolume <= 2.0)) &&
+        (!('duckingDepth' in d) || (d.duckingDepth is number && d.duckingDepth >= 0.1 && d.duckingDepth <= 0.95)) &&
+        (!('fadeInMs' in d) || (d.fadeInMs is int && d.fadeInMs >= 0 && d.fadeInMs <= 10000)) &&
+        (!('fadeOutMs' in d) || (d.fadeOutMs is int && d.fadeOutMs >= 0 && d.fadeOutMs <= 12000)) &&
+        (!('crossfadeMs' in d) || (d.crossfadeMs is int && d.crossfadeMs >= 0 && d.crossfadeMs <= 5000)) &&
+        (!('sceneTransitionStyle' in d) || d.sceneTransitionStyle in ['NONE', 'SOFT_PAUSE', 'WHOOSH', 'CHIME', 'SUB_DROP']) &&
+        (!('autoMusicByScene' in d) || d.autoMusicByScene is bool);
+    }
+
+    function isValidProjectMasteringOnly(d) {
+      return (!('eqPreset' in d) || d.eqPreset in ['FLAT', 'BROADCAST_VOICE', 'WARM_STORY', 'CRISP_PODCAST', 'CINEMA_DRAMA', 'CUSTOM']) &&
+        (!('eqLowGainDb' in d) || (d.eqLowGainDb is number && d.eqLowGainDb >= -12.0 && d.eqLowGainDb <= 12.0)) &&
+        (!('eqMidGainDb' in d) || (d.eqMidGainDb is number && d.eqMidGainDb >= -12.0 && d.eqMidGainDb <= 12.0)) &&
+        (!('eqHighGainDb' in d) || (d.eqHighGainDb is number && d.eqHighGainDb >= -12.0 && d.eqHighGainDb <= 12.0)) &&
+        (!('compressorEnabled' in d) || d.compressorEnabled is bool) &&
+        (!('compressorThresholdDb' in d) || (d.compressorThresholdDb is number && d.compressorThresholdDb >= -36.0 && d.compressorThresholdDb <= 0.0)) &&
+        (!('compressorRatio' in d) || (d.compressorRatio is number && d.compressorRatio >= 1.0 && d.compressorRatio <= 12.0)) &&
+        (!('compressorMakeupDb' in d) || (d.compressorMakeupDb is number && d.compressorMakeupDb >= 0.0 && d.compressorMakeupDb <= 12.0)) &&
+        (!('loudnessNormEnabled' in d) || d.loudnessNormEnabled is bool) &&
+        (!('targetLufs' in d) || (d.targetLufs is number && d.targetLufs >= -24.0 && d.targetLufs <= -10.0)) &&
+        (!('segmentCrossfadeMs' in d) || (d.segmentCrossfadeMs is int && d.segmentCrossfadeMs >= 0 && d.segmentCrossfadeMs <= 150)) &&
+        (!('lastMasterLufs' in d) || (d.lastMasterLufs is number && d.lastMasterLufs >= -70.0 && d.lastMasterLufs <= 0.0)) &&
+        (!('lastMasterPeakDb' in d) || (d.lastMasterPeakDb is number && d.lastMasterPeakDb >= -90.0 && d.lastMasterPeakDb <= 6.0));
+    }
+
+    function isValidProjectStrict(d) {
+      return isValidProjectCore(d) && isValidProjectAudioMixOnly(d) && isValidProjectMasteringOnly(d);
+    }
+
+    function isValidProjectUpdateFields(changed) {
+      return changed.hasOnly([
+        'title', 'description', 'mode', 'language', 'productionMode', 'sourceType', 'sourceText',
+        'status', 'selectedMusicTrackId', 'activeJobId', 'lastExportPath',
+        'lastVoiceStemPath', 'lastMusicStemPath', 'lastSfxStemPath',
+        'voiceVolume', 'musicVolume', 'sfxVolume', 'duckingEnabled', 'duckingDepth',
+        'fadeInMs', 'fadeOutMs', 'crossfadeMs', 'sceneTransitionStyle', 'autoMusicByScene',
+        'eqPreset', 'eqLowGainDb', 'eqMidGainDb', 'eqHighGainDb',
+        'compressorEnabled', 'compressorThresholdDb', 'compressorRatio', 'compressorMakeupDb',
+        'loudnessNormEnabled', 'targetLufs', 'segmentCrossfadeMs', 'lastMasterLufs', 'lastMasterPeakDb',
+        'masterSampleRate', 'exportFormat',
+        'sceneCount', 'characterCount', 'segmentCount', 'totalDurationMs', 'updatedAt'
+      ]);
+    }
+
+    function isValidScene(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 500 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.summary is string && data.summary.size() <= 1500 &&
+        data.emotion is string && data.emotion.size() <= 80 &&
+        data.intensity is int && data.intensity >= 1 && data.intensity <= 10 &&
+        data.setting is string && data.setting.size() <= 300 &&
+        isOptString(data, 'directions', 1000) &&
+        data.recommendedMusicMood is string && data.recommendedMusicMood.size() <= 120 &&
+        isOptString(data, 'musicTrackId', 128) &&
+        isOptString(data, 'sfxCueId', 128) &&
+        isOptNumberRange(data, 'sfxVolumeOverride', 0.0, 2.0) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCharacter(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role is string && data.role.size() <= 120 &&
+        isOptBool(data, 'isNarrator') &&
+        (!( 'genderHint' in data) || data.genderHint in ['MALE', 'FEMALE', 'NEUTRAL']) &&
+        (!( 'ageCategory' in data) || data.ageCategory in ['CHILD', 'YOUTHFUL', 'YOUNG_ADULT', 'ADULT', 'MATURE', 'ELDERLY', 'TIMELESS']) &&
+        isOptString(data, 'personality', 500) &&
+        isOptString(data, 'speakingStyle', 300) &&
+        data.description is string && data.description.size() <= 1000 &&
+        isValidLang(data.language) &&
+        data.emotionProfile is string && data.emotionProfile.size() <= 200 &&
+        data.voiceId is string && data.voiceId.size() >= 1 && data.voiceId.size() <= 120 &&
+        data.voiceName is string && data.voiceName.size() >= 1 && data.voiceName.size() <= 120 &&
+        data.voiceStyle is string && data.voiceStyle.size() <= 120 &&
+        data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&
+        data.pitchShift is number && data.pitchShift >= -6.0 && data.pitchShift <= 6.0 &&
+        data.presetCategory is string && data.presetCategory.size() <= 100 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSegment(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.sceneId is string && isValidId(data.sceneId) &&
+        data.sceneOrder is int && data.sceneOrder >= 0 && data.sceneOrder <= 500 &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 5000 &&
+        (!( 'segmentType' in data) || data.segmentType in ['DIALOGUE', 'NARRATION']) &&
+        data.characterId is string && isValidId(data.characterId) &&
+        data.characterName is string && data.characterName.size() >= 1 && data.characterName.size() <= 120 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 10000 &&
+        data.emotion is string && data.emotion.size() <= 80 &&
+        data.direction is string && data.direction.size() <= 300 &&
+        data.pauseTag is string && data.pauseTag.size() <= 60 &&
+        isValidLang(data.language) &&
+        data.voiceId is string && data.voiceId.size() >= 1 && data.voiceId.size() <= 120 &&
+        data.audioCacheKey is string && data.audioCacheKey.size() <= 200 &&
+        isOptString(data, 'localAudioPath', 500) &&
+        isOptString(data, 'errorMessage', 600) &&
+        data.durationMs is int && data.durationMs >= 0 &&
+        data.sampleRate in [24000, 48000] &&
+        data.status in ['PENDING', 'SYNTHESIZING', 'READY', 'ERROR'] &&
+        data.costCredits is int && data.costCredits >= 0 && data.costCredits <= 10000 &&
+        isOptIntRange(data, 'trimStartMs', 0, 30000) &&
+        isOptIntRange(data, 'trimEndMs', 0, 30000) &&
+        isOptNumberRange(data, 'clipGainDb', -12.0, 6.0) &&
+        isOptIntRange(data, 'fadeInMs', 0, 500) &&
+        isOptIntRange(data, 'fadeOutMs', 0, 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidJob(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.jobType is string && data.jobType.size() >= 1 && data.jobType.size() <= 80 &&
+        isValidJobStatus(data.status) &&
+        data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.completedSegments is int && data.completedSegments >= 0 && data.completedSegments <= 5000 &&
+        data.totalSegments is int && data.totalSegments >= 0 && data.totalSegments <= 5000 &&
+        data.estimatedCredits is int && data.estimatedCredits >= 0 && data.estimatedCredits <= 100000 &&
+        data.actualCredits is int && data.actualCredits >= 0 && data.actualCredits <= 100000 &&
+        data.refundedCredits is int && data.refundedCredits >= 0 && data.refundedCredits <= 100000 &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 1 && data.idempotencyKey.size() <= 160 &&
+        isOptString(data, 'stageMessage', 300) &&
+        isOptString(data, 'errorMessage', 600) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPronunciation(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.term is string && data.term.size() >= 1 && data.term.size() <= 120 &&
+        data.phoneticHint is string && data.phoneticHint.size() >= 1 && data.phoneticHint.size() <= 200 &&
+        isValidLang(data.language) &&
+        data.notes is string && data.notes.size() <= 500 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExport(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 160 &&
+        data.format in ['WAV', 'M4A', 'MP3'] &&
+        data.sampleRate in [24000, 48000] &&
+        data.durationMs is int && data.durationMs >= 0 &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 0 &&
+        data.productionMode in ['VOICE_ONLY', 'CINEMATIC'] &&
+        data.localFilePath is string && data.localFilePath.size() <= 500 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUsage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.projectId is string && data.projectId.size() <= 128 &&
+        data.jobId is string && data.jobId.size() <= 128 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.modelId is string && data.modelId.size() <= 120 &&
+        data.creditsDelta is int && data.creditsDelta >= -100000 && data.creditsDelta <= 100000 &&
+        data.reason is string && data.reason.size() <= 300 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Admin Marker Collection ---
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAdmin();
+      allow list, create, update, delete: if false;
+    }
+
+    // --- Backend-Configurable Pricing & Models ---
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(configId) && isValidAppConfig(incoming());
+      allow delete: if false;
+    }
+
+    // --- User Profiles (PII Isolated to Owner/Admin) ---
+    match /users/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == userId &&
+        incoming().plan == 'FREE' &&
+        incoming().credits == 500 &&
+        incoming().totalCreditsUsed == 0 &&
+        incoming().keys().hasAll(['userId', 'email', 'displayName', 'plan', 'credits', 'totalCreditsUsed', 'preferredUiLang', 'preferredAudioLang', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'plan', 'credits', 'totalCreditsUsed', 'preferredUiLang', 'preferredAudioLang', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().email == existing().email &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().plan == existing().plan &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredUiLang', 'preferredAudioLang', 'updatedAt']) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['credits', 'totalCreditsUsed', 'updatedAt']) &&
+              incoming().credits <= 10000
+            )
+          )
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      // --- Projects ---
+      match /projects/{projectId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(projectId);
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+          isValidId(projectId) &&
+          incoming().userId == userId &&
+          incoming().keys().hasAll(['userId', 'title', 'mode', 'language', 'productionMode', 'sourceType', 'sourceText', 'status', 'voiceVolume', 'musicVolume', 'duckingEnabled', 'masterSampleRate', 'exportFormat', 'sceneCount', 'characterCount', 'segmentCount', 'totalDurationMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'description', 'mode', 'language', 'productionMode', 'sourceType', 'sourceText',
+            'status', 'selectedMusicTrackId', 'activeJobId', 'lastExportPath',
+            'lastVoiceStemPath', 'lastMusicStemPath', 'lastSfxStemPath',
+            'voiceVolume', 'musicVolume', 'sfxVolume', 'duckingEnabled', 'duckingDepth',
+            'fadeInMs', 'fadeOutMs', 'crossfadeMs', 'sceneTransitionStyle', 'autoMusicByScene',
+            'eqPreset', 'eqLowGainDb', 'eqMidGainDb', 'eqHighGainDb',
+            'compressorEnabled', 'compressorThresholdDb', 'compressorRatio', 'compressorMakeupDb',
+            'loudnessNormEnabled', 'targetLufs', 'segmentCrossfadeMs', 'lastMasterLufs', 'lastMasterPeakDb',
+            'masterSampleRate', 'exportFormat', 'sceneCount', 'characterCount', 'segmentCount', 'totalDurationMs',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidProjectStrict(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidProjectStrict(incoming()) && (
+            isAdmin() || (
+              isOwner(userId) &&
+              isValidId(projectId) &&
+              isValidProjectUpdateFields(incoming().diff(existing()).affectedKeys()) &&
+              incoming().userId == existing().userId &&
+              incoming().createdAt == existing().createdAt
+            )
+          );
+
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(projectId);
+
+        // --- Scenes ---
+        match /scenes/{sceneId} {
+          allow get: if (isOwner(userId) || isAdmin()) && isValidId(sceneId);
+          allow list: if isOwner(userId) || isAdmin();
+
+          allow create: if isOwner(userId) &&
+            isValidId(sceneId) &&
+            incoming().userId == userId &&
+            incoming().projectId == projectId &&
+            incoming().keys().hasAll(['userId', 'projectId', 'orderIndex', 'title', 'summary', 'emotion', 'intensity', 'setting', 'recommendedMusicMood', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly([
+              'userId', 'projectId', 'orderIndex', 'title', 'summary', 'emotion', 'intensity',
+              'setting', 'directions', 'recommendedMusicMood',
+              'musicTrackId', 'sfxCueId', 'sfxVolumeOverride',
+              'createdAt', 'updatedAt'
+            ]) &&
+            isValidScene(incoming());
+
+          allow update: if isValidScene(incoming()) && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isValidId(sceneId) &&
+              incoming().userId == existing().userId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'orderIndex', 'title', 'summary', 'emotion', 'intensity', 'setting', 'directions',
+                'recommendedMusicMood', 'musicTrackId', 'sfxCueId', 'sfxVolumeOverride', 'updatedAt'
+              ])
+            )
+          );
+
+          allow delete: if (isOwner(userId) || isAdmin()) && isValidId(sceneId);
+        }
+
+        // --- Characters ---
+        match /characters/{characterId} {
+          allow get: if (isOwner(userId) || isAdmin()) && isValidId(characterId);
+          allow list: if isOwner(userId) || isAdmin();
+
+          allow create: if isOwner(userId) &&
+            isValidId(characterId) &&
+            incoming().userId == userId &&
+            incoming().projectId == projectId &&
+            incoming().keys().hasAll(['userId', 'projectId', 'name', 'role', 'description', 'language', 'emotionProfile', 'voiceId', 'voiceName', 'voiceStyle', 'speechRate', 'pitchShift', 'presetCategory', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['userId', 'projectId', 'name', 'role', 'isNarrator', 'genderHint', 'ageCategory', 'personality', 'speakingStyle', 'description', 'language', 'emotionProfile', 'voiceId', 'voiceName', 'voiceStyle', 'speechRate', 'pitchShift', 'presetCategory', 'createdAt', 'updatedAt']) &&
+            isValidCharacter(incoming());
+
+          allow update: if isValidCharacter(incoming()) && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isValidId(characterId) &&
+              incoming().userId == existing().userId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'role', 'isNarrator', 'genderHint', 'ageCategory', 'personality', 'speakingStyle',
+                'description', 'language', 'emotionProfile',
+                'voiceId', 'voiceName', 'voiceStyle', 'speechRate', 'pitchShift', 'presetCategory', 'updatedAt'
+              ])
+            )
+          );
+
+          allow delete: if (isOwner(userId) || isAdmin()) && isValidId(characterId);
+        }
+
+        // --- Dialogue Segments ---
+        match /segments/{segmentId} {
+          allow get: if (isOwner(userId) || isAdmin()) && isValidId(segmentId);
+          allow list: if isOwner(userId) || isAdmin();
+
+          allow create: if isOwner(userId) &&
+            isValidId(segmentId) &&
+            incoming().userId == userId &&
+            incoming().projectId == projectId &&
+            incoming().keys().hasAll(['userId', 'projectId', 'sceneId', 'sceneOrder', 'orderIndex', 'characterId', 'characterName', 'text', 'emotion', 'direction', 'pauseTag', 'language', 'voiceId', 'audioCacheKey', 'durationMs', 'sampleRate', 'status', 'costCredits', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['userId', 'projectId', 'sceneId', 'sceneOrder', 'orderIndex', 'segmentType', 'characterId', 'characterName', 'text', 'emotion', 'direction', 'pauseTag', 'language', 'voiceId', 'audioCacheKey', 'localAudioPath', 'errorMessage', 'durationMs', 'sampleRate', 'status', 'costCredits', 'trimStartMs', 'trimEndMs', 'clipGainDb', 'fadeInMs', 'fadeOutMs', 'createdAt', 'updatedAt']) &&
+            isValidSegment(incoming());
+
+          allow update: if isValidSegment(incoming()) && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isValidId(segmentId) &&
+              incoming().userId == existing().userId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'sceneId', 'sceneOrder', 'orderIndex', 'segmentType', 'characterId', 'characterName', 'text',
+                'emotion', 'direction', 'pauseTag', 'language', 'voiceId', 'audioCacheKey',
+                'localAudioPath', 'errorMessage', 'durationMs', 'sampleRate', 'status', 'costCredits',
+                'trimStartMs', 'trimEndMs', 'clipGainDb', 'fadeInMs', 'fadeOutMs', 'updatedAt'
+              ])
+            )
+          );
+
+          allow delete: if (isOwner(userId) || isAdmin()) && isValidId(segmentId);
+        }
+      }
+
+      // --- Async Generation Jobs (Terminal State Locking) ---
+      match /jobs/{jobId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(jobId);
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+          isValidId(jobId) &&
+          incoming().userId == userId &&
+          incoming().keys().hasAll(['userId', 'projectId', 'jobType', 'status', 'progressPercent', 'completedSegments', 'totalSegments', 'estimatedCredits', 'actualCredits', 'refundedCredits', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'projectId', 'jobType', 'status', 'progressPercent', 'completedSegments', 'totalSegments', 'estimatedCredits', 'actualCredits', 'refundedCredits', 'idempotencyKey', 'stageMessage', 'errorMessage', 'createdAt', 'updatedAt']) &&
+          isValidJob(incoming());
+
+        allow update: if isValidJob(incoming()) && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            isValidId(jobId) &&
+            incoming().userId == existing().userId &&
+            incoming().projectId == existing().projectId &&
+            incoming().idempotencyKey == existing().idempotencyKey &&
+            incoming().createdAt == existing().createdAt &&
+            !(existing().status in ['COMPLETED', 'CANCELLED']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'progressPercent', 'completedSegments', 'totalSegments',
+              'actualCredits', 'refundedCredits', 'stageMessage', 'errorMessage', 'updatedAt'
+            ])
+          )
+        );
+
+        allow delete: if isAdmin();
+      }
+
+      // --- Pronunciation Dictionary ---
+      match /pronunciation/{entryId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(entryId);
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+          isValidId(entryId) &&
+          incoming().userId == userId &&
+          incoming().keys().hasAll(['userId', 'term', 'phoneticHint', 'language', 'notes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'term', 'phoneticHint', 'language', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidPronunciation(incoming());
+
+        allow update: if isValidPronunciation(incoming()) && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            isValidId(entryId) &&
+            incoming().userId == existing().userId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['term', 'phoneticHint', 'language', 'notes', 'updatedAt'])
+          )
+        );
+
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(entryId);
+      }
+
+      // --- Export History ---
+      match /exports/{exportId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(exportId);
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+          isValidId(exportId) &&
+          incoming().userId == userId &&
+          incoming().keys().hasAll(['userId', 'projectId', 'projectTitle', 'format', 'sampleRate', 'durationMs', 'fileSizeBytes', 'productionMode', 'localFilePath', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'projectId', 'projectTitle', 'format', 'sampleRate', 'durationMs', 'fileSizeBytes', 'productionMode', 'localFilePath', 'createdAt', 'updatedAt']) &&
+          isValidExport(incoming());
+
+        allow update: if false;
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(exportId);
+      }
+
+      // --- Immutable Credit Ledger ---
+      match /usage/{recordId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(recordId);
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+          isValidId(recordId) &&
+          incoming().userId == userId &&
+          incoming().keys().hasAll(['userId', 'projectId', 'jobId', 'action', 'modelId', 'creditsDelta', 'reason', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'projectId', 'jobId', 'action', 'modelId', 'creditsDelta', 'reason', 'createdAt', 'updatedAt']) &&
+          isValidUsage(incoming());
+
+        allow update, delete: if isAdmin();
+      }
+    }
+  }
+}

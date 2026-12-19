@@ -1,0 +1,267 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated AudioVerse AI user profile, plan, credit balance, and language preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "description": "Owner email (PII, owner/admin read only)." },
+        "displayName": { "type": "string", "description": "Display name." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "plan": { "type": "string", "enum": ["FREE", "PREMIUM", "ADMIN"] },
+        "credits": { "type": "integer", "description": "Available studio credits." },
+        "totalCreditsUsed": { "type": "integer", "description": "Lifetime credits spent." },
+        "preferredUiLang": { "type": "string", "enum": ["EN", "BN"] },
+        "preferredAudioLang": { "type": "string", "enum": ["BN", "EN", "BILINGUAL"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "email", "displayName", "plan", "credits", "totalCreditsUsed", "preferredUiLang", "preferredAudioLang", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Backend-configurable model IDs, credit pricing, and cloud region metadata.",
+      "type": "object",
+      "properties": {
+        "primaryAnalysisModel": { "type": "string" },
+        "fallbackAnalysisModel": { "type": "string" },
+        "primaryTtsModel": { "type": "string" },
+        "secondaryTtsModel": { "type": "string" },
+        "analysisCostCredits": { "type": "integer" },
+        "ttsCostPer100Chars": { "type": "integer" },
+        "freeStarterCredits": { "type": "integer" },
+        "premiumMonthlyCredits": { "type": "integer" },
+        "defaultCloudRegion": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["primaryAnalysisModel", "fallbackAnalysisModel", "primaryTtsModel", "secondaryTtsModel", "analysisCostCredits", "ttsCostPer100Chars", "freeStarterCredits", "premiumMonthlyCredits", "defaultCloudRegion", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "An audio production project (podcast, audio drama, narrated story, or script-to-audio).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "mode": { "type": "string", "enum": ["PODCAST", "DRAMA", "STORY", "SCRIPT"] },
+        "language": { "type": "string", "enum": ["BN", "EN", "BILINGUAL"] },
+        "productionMode": { "type": "string", "enum": ["VOICE_ONLY", "CINEMATIC"] },
+        "sourceType": { "type": "string", "enum": ["TEXT", "PDF", "TXT", "DOCX"] },
+        "sourceText": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "ANALYZING", "SCRIPT_READY", "VOICE_ASSIGNMENT", "GENERATING_AUDIO", "MIXING", "MASTERING", "COMPLETED", "FAILED", "CANCELLED"] },
+        "selectedMusicTrackId": { "type": "string" },
+        "activeJobId": { "type": "string" },
+        "voiceVolume": { "type": "number" },
+        "musicVolume": { "type": "number" },
+        "duckingEnabled": { "type": "boolean" },
+        "masterSampleRate": { "type": "integer" },
+        "exportFormat": { "type": "string", "enum": ["WAV", "M4A", "MP3"] },
+        "sceneCount": { "type": "integer" },
+        "characterCount": { "type": "integer" },
+        "segmentCount": { "type": "integer" },
+        "totalDurationMs": { "type": "integer" },
+        "lastExportPath": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "mode", "language", "productionMode", "sourceType", "sourceText", "status", "voiceVolume", "musicVolume", "duckingEnabled", "masterSampleRate", "exportFormat", "sceneCount", "characterCount", "segmentCount", "totalDurationMs", "createdAt", "updatedAt"]
+    },
+    "Scene": {
+      "title": "Scene",
+      "description": "Structured scene metadata extracted or authored for a project.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "emotion": { "type": "string" },
+        "intensity": { "type": "integer" },
+        "setting": { "type": "string" },
+        "directions": { "type": "string" },
+        "recommendedMusicMood": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectId", "orderIndex", "title", "summary", "emotion", "intensity", "setting", "recommendedMusicMood", "createdAt", "updatedAt"]
+    },
+    "Character": {
+      "title": "Character",
+      "description": "Character profile and voice assignment within a project.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "isNarrator": { "type": "boolean" },
+        "genderHint": { "type": "string", "enum": ["MALE", "FEMALE", "NEUTRAL"] },
+        "ageCategory": { "type": "string", "enum": ["CHILD", "YOUTHFUL", "YOUNG_ADULT", "ADULT", "MATURE", "ELDERLY", "TIMELESS"] },
+        "personality": { "type": "string" },
+        "speakingStyle": { "type": "string" },
+        "description": { "type": "string" },
+        "language": { "type": "string", "enum": ["BN", "EN", "BILINGUAL"] },
+        "emotionProfile": { "type": "string" },
+        "voiceId": { "type": "string" },
+        "voiceName": { "type": "string" },
+        "voiceStyle": { "type": "string" },
+        "speechRate": { "type": "number" },
+        "pitchShift": { "type": "number" },
+        "presetCategory": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectId", "name", "role", "description", "language", "emotionProfile", "voiceId", "voiceName", "voiceStyle", "speechRate", "pitchShift", "presetCategory", "createdAt", "updatedAt"]
+    },
+    "DialogueSegment": {
+      "title": "DialogueSegment",
+      "description": "Individual dialogue line preserving exact text, performance metadata, and voice cache key.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "sceneId": { "type": "string" },
+        "sceneOrder": { "type": "integer" },
+        "orderIndex": { "type": "integer" },
+        "segmentType": { "type": "string", "enum": ["DIALOGUE", "NARRATION"] },
+        "characterId": { "type": "string" },
+        "characterName": { "type": "string" },
+        "text": { "type": "string" },
+        "emotion": { "type": "string" },
+        "direction": { "type": "string" },
+        "pauseTag": { "type": "string" },
+        "language": { "type": "string", "enum": ["BN", "EN", "BILINGUAL"] },
+        "voiceId": { "type": "string" },
+        "audioCacheKey": { "type": "string" },
+        "localAudioPath": { "type": "string" },
+        "durationMs": { "type": "integer" },
+        "sampleRate": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "SYNTHESIZING", "READY", "ERROR"] },
+        "errorMessage": { "type": "string" },
+        "costCredits": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectId", "sceneId", "sceneOrder", "orderIndex", "characterId", "characterName", "text", "emotion", "direction", "pauseTag", "language", "voiceId", "audioCacheKey", "durationMs", "sampleRate", "status", "costCredits", "createdAt", "updatedAt"]
+    },
+    "GenerationJob": {
+      "title": "GenerationJob",
+      "description": "Asynchronous audio pipeline job state and credit tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "jobType": { "type": "string" },
+        "status": { "type": "string", "enum": ["QUEUED", "ANALYZING", "SCRIPT_READY", "VOICE_ASSIGNMENT", "GENERATING_AUDIO", "MIXING", "MASTERING", "COMPLETED", "FAILED", "CANCELLED"] },
+        "progressPercent": { "type": "integer" },
+        "completedSegments": { "type": "integer" },
+        "totalSegments": { "type": "integer" },
+        "estimatedCredits": { "type": "integer" },
+        "actualCredits": { "type": "integer" },
+        "refundedCredits": { "type": "integer" },
+        "idempotencyKey": { "type": "string" },
+        "stageMessage": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectId", "jobType", "status", "progressPercent", "completedSegments", "totalSegments", "estimatedCredits", "actualCredits", "refundedCredits", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "PronunciationEntry": {
+      "title": "PronunciationEntry",
+      "description": "User-editable Bangla and English pronunciation correction entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "term": { "type": "string" },
+        "phoneticHint": { "type": "string" },
+        "language": { "type": "string", "enum": ["BN", "EN", "BILINGUAL"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "term", "phoneticHint", "language", "notes", "createdAt", "updatedAt"]
+    },
+    "ExportRecord": {
+      "title": "ExportRecord",
+      "description": "Mastered audio export record in the Download Center.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "projectTitle": { "type": "string" },
+        "format": { "type": "string", "enum": ["WAV", "M4A", "MP3"] },
+        "sampleRate": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "fileSizeBytes": { "type": "integer" },
+        "productionMode": { "type": "string", "enum": ["VOICE_ONLY", "CINEMATIC"] },
+        "localFilePath": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectId", "projectTitle", "format", "sampleRate", "durationMs", "fileSizeBytes", "productionMode", "localFilePath", "createdAt", "updatedAt"]
+    },
+    "UsageRecord": {
+      "title": "UsageRecord",
+      "description": "Immutable credit charge or refund ledger record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "jobId": { "type": "string" },
+        "action": { "type": "string" },
+        "modelId": { "type": "string" },
+        "creditsDelta": { "type": "integer" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectId", "jobId", "action", "modelId", "creditsDelta", "reason", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Configurable model IDs, credit pricing, and regional defaults."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles isolated by UID."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Per-user audio production projects."
+    },
+    "/users/{userId}/projects/{projectId}/scenes/{sceneId}": {
+      "schema": { "$ref": "#/entities/Scene" },
+      "description": "Scenes belonging to a project."
+    },
+    "/users/{userId}/projects/{projectId}/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/Character" },
+      "description": "Characters and voice assignments belonging to a project."
+    },
+    "/users/{userId}/projects/{projectId}/segments/{segmentId}": {
+      "schema": { "$ref": "#/entities/DialogueSegment" },
+      "description": "Ordered dialogue segments preserving exact text and voice cache keys."
+    },
+    "/users/{userId}/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/GenerationJob" },
+      "description": "Asynchronous generation jobs tracked per user."
+    },
+    "/users/{userId}/pronunciation/{entryId}": {
+      "schema": { "$ref": "#/entities/PronunciationEntry" },
+      "description": "Bilingual pronunciation correction dictionary entries."
+    },
+    "/users/{userId}/exports/{exportId}": {
+      "schema": { "$ref": "#/entities/ExportRecord" },
+      "description": "Exported audio history per user."
+    },
+    "/users/{userId}/usage/{recordId}": {
+      "schema": { "$ref": "#/entities/UsageRecord" },
+      "description": "Immutable credit accounting ledger per user."
+    }
+  }
+}
