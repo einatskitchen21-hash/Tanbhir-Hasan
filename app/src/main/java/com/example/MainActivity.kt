@@ -19,7 +19,9 @@ import com.example.ui.MainApp
 import com.example.ui.screens.AuthScreen
 import com.example.ui.theme.AudioVerseTheme
 import com.example.viewmodel.StudioViewModel
+import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -42,6 +44,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AudioVerseRoot() {
+    val context = LocalContext.current
+    val firebaseReady = FirebaseApp.getApps(context).isNotEmpty()
+    if (!firebaseReady) {
+        AuthScreen(onAuthSuccess = {})
+        return
+    }
     val auth = Firebase.auth
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
