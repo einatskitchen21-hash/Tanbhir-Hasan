@@ -86,6 +86,7 @@ fun HomeDashboardScreen(
     uiLanguage: UiLanguage,
     isProductionRunning: Boolean,
     productionStatusText: String,
+    isUnlimitedCredits: Boolean = false,
     onToggleLanguage: () -> Unit,
     onQuickCreate: (ProjectMode) -> Unit,
     onOpenProject: (Project) -> Unit,
@@ -198,8 +199,8 @@ fun HomeDashboardScreen(
                     ) {
                         MetricGlassPill(
                             label = strings.creditsLabel,
-                            value = (profile?.credits ?: 0L).toString(),
-                            accent = MasteringAmber,
+                            value = if (isUnlimitedCredits) "∞" else (profile?.credits ?: 0L).toString(),
+                            accent = if (isUnlimitedCredits) SignalEmerald else MasteringAmber,
                             modifier = Modifier.weight(1f)
                         )
                         MetricGlassPill(

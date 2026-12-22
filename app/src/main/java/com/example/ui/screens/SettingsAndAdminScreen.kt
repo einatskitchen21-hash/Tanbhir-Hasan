@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,17 +32,25 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import com.example.BuildConfig
 import com.example.R
+import com.example.firebase.ensureAndReadAppCheckDebugToken
 import com.example.localization.LocalStudioStrings
 import com.example.model.AppConfig
 import com.example.model.AudioLanguage
@@ -93,6 +102,16 @@ fun SettingsAndAdminScreen(
     var adminPrimaryTts by remember(appConfig) { mutableStateOf(appConfig.primaryTtsModel) }
     var adminSecondaryTts by remember(appConfig) { mutableStateOf(appConfig.secondaryTtsModel) }
     var adminRegion by remember(appConfig) { mutableStateOf(appConfig.defaultCloudRegion) }
+    val context = LocalContext.current
+    var debugAppCheckToken by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isAdmin) {
+        if (isAdmin && BuildConfig.DEBUG) {
+            ensureAndReadAppCheckDebugToken(context) { token ->
+                debugAppCheckToken = token
+            }
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -112,9 +131,15 @@ fun SettingsAndAdminScreen(
                     Text(profile?.displayName ?: "Creator", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     Text(profile?.email.orEmpty(), style = MaterialTheme.typography.bodySmall, color = TextMuted)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Plan: ${profile?.plan ?: "FREE"}", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
-                        Text("Credits: ${profile?.credits ?: 0}", style = MaterialTheme.typography.labelMedium, color = MasteringAmber)
-                        Text("Used: ${profile?.totalCreditsUsed ?: 0}", style = MaterialTheme.typography.labelMedium, color = SignalEmerald)
+                        Text("Plan: ${if (isAdmin) "ADMIN" else (profile?.plan ?: "FREE")}", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                        Text(
+                            text = if (isAdmin) "Credits: ∞ Unlimited" else "Credits: ${profile?.credits ?: 0}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isAdmin) SignalEmerald else MasteringAmber
+                        )
+                        if (!isAdmin) {
+                            Text("Used: ${profile?.totalCreditsUsed ?: 0}", style = MaterialTheme.typography.labelMedium, color = SignalEmerald)
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(strings.uiLanguageLabel, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
@@ -211,6 +236,44 @@ fun SettingsAndAdminScreen(
                         OutlinedTextField(value = adminPrimaryTts, onValueChange = { adminPrimaryTts = it }, label = { Text("Primary TTS Model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = adminSecondaryTts, onValueChange = { adminSecondaryTts = it }, label = { Text("Secondary Lite TTS Model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = adminRegion, onValueChange = { adminRegion = it }, label = { Text("Target Cloud Run Region (Bangladesh latency)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (BuildConfig.DEBUG) {
+                            Surface(
+                                color = StudioSurfaceElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.3f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("App Check Debug Token (for Gemini AI)", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                                    Text(
+                                        text = debugAppCheckToken ?: "Generating token...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = "Add this token in Firebase Console → App Check → Apps → Manage debug tokens.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            val tok = debugAppCheckToken
+                                            if (!tok.isNullOrBlank()) {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                cm.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", tok))
+                                                Toast.makeText(context, "App Check token copied!", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        enabled = !debugAppCheckToken.isNullOrBlank(),
+                                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("copy_appcheck_token_button")
+                                    ) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = ElectricCyan)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Copy Debug Token", color = ElectricCyan)
+                                    }
+                                }
+                            }
+                        }
                         Button(
                             onClick = {
                                 onSaveAdminConfig(

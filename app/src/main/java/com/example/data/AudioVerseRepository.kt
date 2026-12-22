@@ -160,6 +160,7 @@ class AudioVerseRepository(
         val uid = requireUserId(userId)
         val ref = userDoc(uid)
         val existing = ref.get().await()
+        val isOwnerEmail = email.equals("einatskitchen21@gmail.com", ignoreCase = true)
         if (!existing.exists()) {
             val payload = mapOf(
                 "userId" to uid,
@@ -175,6 +176,25 @@ class AudioVerseRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
             ).filterValues { it != null }.mapValues { it.value!! }
             ref.set(payload).await()
+            if (isOwnerEmail) {
+                runCatching {
+                    ref.update(
+                        mapOf(
+                            "plan" to UserPlan.ADMIN.name,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+        } else if (isOwnerEmail && existing.getString("plan") != UserPlan.ADMIN.name) {
+            runCatching {
+                ref.update(
+                    mapOf(
+                        "plan" to UserPlan.ADMIN.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
         }
     }
 

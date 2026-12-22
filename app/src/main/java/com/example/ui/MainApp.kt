@@ -349,6 +349,7 @@ fun MainApp(viewModel: StudioViewModel) {
                                         uiLanguage = uiLanguage,
                                         isProductionRunning = isProductionRunning,
                                         productionStatusText = productionStatusText,
+                                        isUnlimitedCredits = viewModel.isOwnerAdmin,
                                         onToggleLanguage = {
                                             viewModel.setUiLanguage(if (uiLanguage == UiLanguage.EN) UiLanguage.BN else UiLanguage.EN)
                                         },
@@ -366,6 +367,7 @@ fun MainApp(viewModel: StudioViewModel) {
                                         isAnalyzing = isAnalyzing,
                                         analysisStreamPreview = analysisStream,
                                         isExtractingDoc = isExtractingDoc,
+                                        isUnlimitedCredits = viewModel.isOwnerAdmin,
                                         onDetectLanguage = { viewModel.detectLanguage(it) },
                                         onExtractDocument = { uri, cb -> viewModel.extractDocument(uri, cb) },
                                         onAnalyzeAndCreate = { title, mode, lang, prodMode, srcType, text ->

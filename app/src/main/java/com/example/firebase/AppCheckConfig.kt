@@ -66,3 +66,38 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }
+
+fun readAppCheckDebugToken(context: Context): String? {
+    if (!BuildConfig.DEBUG) return null
+    return try {
+        val persistenceKey = FirebaseApp.getInstance().persistenceKey
+        val prefs = context.getSharedPreferences(
+            "$DEBUG_STORE_PREFIX$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+        prefs.getString(DEBUG_SECRET_KEY, null)?.takeIf { it.isNotBlank() }
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not read App Check debug token: ${e.message}")
+        null
+    }
+}
+
+fun ensureAndReadAppCheckDebugToken(context: Context, onToken: (String?) -> Unit) {
+    val existing = readAppCheckDebugToken(context)
+    if (!existing.isNullOrBlank()) {
+        onToken(existing)
+        return
+    }
+    if (!BuildConfig.DEBUG) {
+        onToken(null)
+        return
+    }
+    try {
+        // Triggering getAppCheckToken(false) causes DebugAppCheckProviderFactory to generate and persist the UUID token.
+        FirebaseAppCheck.getInstance().getAppCheckToken(false)
+            .addOnCompleteListener { onToken(readAppCheckDebugToken(context)) }
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not trigger App Check debug token creation: ${e.message}")
+        onToken(null)
+    }
+}

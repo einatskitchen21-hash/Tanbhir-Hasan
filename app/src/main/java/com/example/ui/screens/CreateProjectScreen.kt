@@ -57,6 +57,7 @@ import com.example.model.SourceType
 import com.example.ui.theme.CyanContainer
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MasteringAmber
+import com.example.ui.theme.SignalEmerald
 import com.example.ui.theme.StudioBackground
 import com.example.ui.theme.StudioOutline
 import com.example.ui.theme.StudioSurface
@@ -73,6 +74,7 @@ fun CreateProjectScreen(
     isAnalyzing: Boolean,
     analysisStreamPreview: String,
     isExtractingDoc: Boolean,
+    isUnlimitedCredits: Boolean = false,
     onDetectLanguage: (String) -> AudioLanguage,
     onExtractDocument: (Uri, (String, SourceType, String) -> Unit) -> Unit,
     onAnalyzeAndCreate: (
@@ -341,19 +343,39 @@ fun CreateProjectScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Engine: ${appConfig.primaryAnalysisModel}", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
-                    Text("Failover: ${appConfig.fallbackAnalysisModel} • Auto-refund on error", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = "Engine: ${appConfig.primaryAnalysisModel}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ElectricCyan
+                    )
+                    Text(
+                        text = if (isUnlimitedCredits) {
+                            "Failover: ${appConfig.fallbackAnalysisModel} • Owner Unlimited"
+                        } else {
+                            "Failover: ${appConfig.fallbackAnalysisModel} • Auto-refund on error"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
                 }
                 Text(
-                    text = "${appConfig.analysisCostCredits} cr",
+                    text = if (isUnlimitedCredits) "∞ Free" else "${appConfig.analysisCostCredits} cr",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MasteringAmber,
-                    fontWeight = FontWeight.Bold
+                    color = if (isUnlimitedCredits) SignalEmerald else MasteringAmber,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

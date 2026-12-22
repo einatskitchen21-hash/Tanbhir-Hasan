@@ -319,23 +319,26 @@ class StudioViewModel(
                 return@launch
             }
 
+            val analysisCreditCost = if (isOwnerAdmin) 0L else cfg.analysisCostCredits
             val jobId = repository.createJob(
                 userId = currentUserId,
                 projectId = projectId,
                 jobType = "SCRIPT_ANALYSIS",
                 totalSegments = 1,
-                estimatedCredits = cfg.analysisCostCredits
+                estimatedCredits = analysisCreditCost
             ).getOrNull().orEmpty()
 
             if (jobId.isNotBlank()) {
                 repository.updateJob(currentUserId, jobId, JobStatus.ANALYZING, 20, stageMessage = "Analyzing with ${cfg.primaryAnalysisModel}...")
             }
 
-            // Deduct estimated credit up front; refund automatically if analysis fails
-            repository.recordCreditDelta(
-                currentUserId, projectId, jobId, "ANALYSIS_CHARGE", cfg.primaryAnalysisModel,
-                -cfg.analysisCostCredits, "Script analysis (${mode.label})"
-            )
+            // Deduct estimated credit up front for non-owner accounts; owner has unlimited credits
+            if (!isOwnerAdmin && analysisCreditCost > 0L) {
+                repository.recordCreditDelta(
+                    currentUserId, projectId, jobId, "ANALYSIS_CHARGE", cfg.primaryAnalysisModel,
+                    -analysisCreditCost, "Script analysis (${mode.label})"
+                )
+            }
 
             val analysisRes = aiProvider.analyzeOrCreateScript(
                 sourceText = sourceText,
@@ -370,7 +373,7 @@ class StudioViewModel(
                     if (jobId.isNotBlank()) {
                         repository.updateJob(
                             currentUserId, jobId, JobStatus.COMPLETED, 100,
-                            completedSegments = 1, actualCredits = cfg.analysisCostCredits,
+                            completedSegments = 1, actualCredits = analysisCreditCost,
                             stageMessage = "Script structured: ${analyzed.scenes.size} scenes, ${analyzed.characters.size} characters, ${analyzed.segments.size} lines$fidelityLabel."
                         )
                     }
@@ -383,21 +386,24 @@ class StudioViewModel(
                     postMessage(friendlyFirestoreMessage(err), isError = true)
                 }
             }.onFailure { err ->
-                // Failed-job automatic refund policy
-                repository.recordCreditDelta(
-                    currentUserId, projectId, jobId, "ANALYSIS_REFUND", cfg.primaryAnalysisModel,
-                    cfg.analysisCostCredits, "Automatic refund: failed script analysis"
-                )
+                // Failed-job automatic refund policy (for non-owner accounts)
+                if (!isOwnerAdmin && analysisCreditCost > 0L) {
+                    repository.recordCreditDelta(
+                        currentUserId, projectId, jobId, "ANALYSIS_REFUND", cfg.primaryAnalysisModel,
+                        analysisCreditCost, "Automatic refund: failed script analysis"
+                    )
+                }
                 if (jobId.isNotBlank()) {
                     repository.updateJob(
                         currentUserId, jobId, JobStatus.FAILED, 0,
-                        refundedCredits = cfg.analysisCostCredits,
+                        refundedCredits = analysisCreditCost,
                         errorMessage = err.localizedMessage ?: "Script analysis failed"
                     )
                 }
                 repository.updateProjectStatus(currentUserId, projectId, JobStatus.FAILED)
                 _isAnalyzing.value = false
-                postMessage(err.localizedMessage ?: "Gemini analysis failed. Credits refunded.", isError = true)
+                val failFallback = if (isOwnerAdmin) "Gemini analysis failed." else "Gemini analysis failed. Credits refunded."
+                postMessage(err.localizedMessage ?: failFallback, isError = true)
             }
         }
     }
@@ -670,16 +676,22 @@ class StudioViewModel(
             _productionStatusText.value = "Queueing audio pipeline..."
             val cfg = appConfig.value
             val modelId = if (useLiteModel) cfg.secondaryTtsModel else cfg.primaryTtsModel
-            val estCredits = segments.sumOf { ((it.text.length / 100L).coerceAtLeast(1L) * cfg.ttsCostPer100Chars) }
+            val estCredits = if (isOwnerAdmin) {
+                0L
+            } else {
+                segments.sumOf { ((it.text.length / 100L).coerceAtLeast(1L) * cfg.ttsCostPer100Chars) }
+            }
             val jobId = repository.createJob(currentUserId, project.id, "FULL_PRODUCTION", segments.size, estCredits).getOrNull().orEmpty()
             activeJobFirestoreId = jobId
 
             if (jobId.isNotBlank()) {
                 repository.updateProjectStatus(currentUserId, project.id, JobStatus.GENERATING_AUDIO, activeJobId = jobId)
-                repository.recordCreditDelta(
-                    currentUserId, project.id, jobId, "TTS_CHARGE", modelId,
-                    -estCredits, "Audio synthesis (${segments.size} segments)"
-                )
+                if (!isOwnerAdmin && estCredits > 0L) {
+                    repository.recordCreditDelta(
+                        currentUserId, project.id, jobId, "TTS_CHARGE", modelId,
+                        -estCredits, "Audio synthesis (${segments.size} segments)"
+                    )
+                }
             }
 
             val charById = characters.associateBy { it.id }
@@ -828,10 +840,12 @@ class StudioViewModel(
             } catch (e: CancellationException) {
                 if (jobId.isNotBlank()) {
                     repository.updateJob(currentUserId, jobId, JobStatus.CANCELLED, 0, refundedCredits = estCredits, stageMessage = "Cancelled by user")
-                    repository.recordCreditDelta(currentUserId, project.id, jobId, "CANCEL_REFUND", modelId, estCredits, "Refund for cancelled job")
+                    if (!isOwnerAdmin && estCredits > 0L) {
+                        repository.recordCreditDelta(currentUserId, project.id, jobId, "CANCEL_REFUND", modelId, estCredits, "Refund for cancelled job")
+                    }
                 }
                 repository.updateProjectStatus(currentUserId, project.id, JobStatus.CANCELLED)
-                postMessage("Job cancelled. Reserved credits refunded.")
+                postMessage(if (isOwnerAdmin) "Job cancelled." else "Job cancelled. Reserved credits refunded.")
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Production job failed", e)
@@ -841,10 +855,13 @@ class StudioViewModel(
                         completedSegments = completed, refundedCredits = estCredits,
                         errorMessage = e.localizedMessage ?: "Audio pipeline failed"
                     )
-                    repository.recordCreditDelta(currentUserId, project.id, jobId, "FAILURE_REFUND", modelId, estCredits, "Automatic refund for failed job")
+                    if (!isOwnerAdmin && estCredits > 0L) {
+                        repository.recordCreditDelta(currentUserId, project.id, jobId, "FAILURE_REFUND", modelId, estCredits, "Automatic refund for failed job")
+                    }
                 }
                 repository.updateProjectStatus(currentUserId, project.id, JobStatus.FAILED)
-                postMessage(e.localizedMessage ?: "Production failed. Credits refunded.", isError = true)
+                val failMsg = if (isOwnerAdmin) "Production failed." else "Production failed. Credits refunded."
+                postMessage(e.localizedMessage ?: failMsg, isError = true)
             } finally {
                 _isProductionRunning.value = false
                 _productionStatusText.value = ""
